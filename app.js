@@ -240,11 +240,141 @@ on("out", "click", async (e) => {
 
 /* ---------- MODALS ---------- */
 
-on("copy", "click", () => {
-  navigator.clipboard.writeText($("draft").value);
-  $("copy").textContent = "Copied!";
+on("copy", "click", async () => {
+  try {
+    await navigator.clipboard.writeText($("draft").value);
+    $("copy").textContent = "Copied!";
+  } catch {
+    // Clipboard blocked: select the text so the student can press Ctrl+C
+    $("draft").select();
+    $("copy").textContent = "Press Ctrl+C";
+  }
   setTimeout(() => ($("copy").textContent = "Copy"), 1500);
 });
 
 on("close", "click", () => ($("modal").style.display = "none"));
 on("pmx", "click", () => ($("pm").style.display = "none"));
+
+/* ---------- TABS ---------- */
+
+function showTab(which) {
+  const opp = which === "opp";
+  $("tProf").classList.toggle("on", !opp);
+  $("tOpp").classList.toggle("on", opp);
+  $("tProf").setAttribute("aria-selected", String(!opp));
+  $("tOpp").setAttribute("aria-selected", String(opp));
+  $("out").hidden = opp;
+  $("opp").hidden = !opp;
+  if (opp) renderOpps();
+}
+
+on("tProf", "click", () => showTab("prof"));
+on("tOpp", "click", () => showTab("opp"));
+
+/* ---------- OPPORTUNITIES ---------- */
+
+const OPPS = window.OPPORTUNITIES || [];
+const DAY = 86400000;
+
+// Days from today (local) to an ISO date; negative once it has passed
+function daysUntil(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d) - today) / DAY);
+}
+
+function dueBadge(o) {
+  const n = daysUntil(o.deadline);
+  if (n < 0) return '<span class="due shut">Closed for 2027</span>';
+  if (o.approx) return '<span class="due">Date TBA</span>';
+  if (n === 0) return '<span class="due soon">Due today</span>';
+  return `<span class="due${n <= 21 ? " soon" : ""}">${n} day${n === 1 ? "" : "s"} left</span>`;
+}
+
+const COST_TAG = {
+  free: '<span class="tag money">Free</span>',
+  stipend: '<span class="tag money">Pays you</span>',
+  paid: '<span class="tag pay">Tuition</span>'
+};
+
+const gradeText = (g) => g.length === 1 ? `Grade ${g[0]} now` : `Grades ${g[0]}–${g[g.length - 1]} now`;
+
+// Fill the subject filter from the data
+if ($("os")) {
+  [...new Set(OPPS.flatMap((o) => o.subjects))].sort().forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = opt.textContent = s;
+    $("os").appendChild(opt);
+  });
+}
+
+function renderOpps() {
+  if (!$("olist")) return;
+
+  const q = ($("oq").value || "").trim().toLowerCase();
+  const subject = $("os").value;
+  const grade = Number($("og").value) || 0;
+  const cost = $("oc").value;
+  const showClosed = $("ox").checked;
+
+  const open = OPPS.filter((o) => daysUntil(o.deadline) >= 0).length;
+  $("ocount").textContent = `(${open} open)`;
+
+  const list = OPPS.filter((o) => {
+    if (!showClosed && daysUntil(o.deadline) < 0) return false;
+    if (subject && !o.subjects.includes(subject)) return false;
+    if (grade && !o.grades.includes(grade)) return false;
+    // "Free" includes programs that pay you
+    if (cost === "free" && o.cost === "paid") return false;
+    if (cost && cost !== "free" && o.cost !== cost) return false;
+    if (q) {
+      const hay = [o.name, o.host, o.location, o.blurb, o.eligibility, ...o.subjects].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    // Open programs first, soonest deadline first; closed ones at the end
+    const ca = daysUntil(a.deadline) < 0, cb = daysUntil(b.deadline) < 0;
+    if (ca !== cb) return ca ? 1 : -1;
+    return a.deadline.localeCompare(b.deadline);
+  });
+
+  $("onote").textContent =
+    `${list.length} program${list.length === 1 ? "" : "s"}, soonest deadline first. ` +
+    `Checked against each official site in ${window.OPPORTUNITIES_CHECKED || "2026"}; confirm there before you apply.`;
+
+  if (!list.length) {
+    $("olist").innerHTML = '<p class="sub">No programs match. Try clearing a filter.</p>';
+    return;
+  }
+
+  $("olist").innerHTML = list.map((o) => {
+    const closed = daysUntil(o.deadline) < 0;
+    return `<article class="card${closed ? " closed" : ""}">
+      <div class="ohead">
+        <div>
+          <h3>${esc(o.name)}</h3>
+          <div class="sub">${esc(o.host)} · ${esc(o.location)}</div>
+        </div>
+        ${dueBadge(o)}
+      </div>
+      <div class="tags">${COST_TAG[o.cost] || ""}<span class="tag">${esc(gradeText(o.grades))}</span>${o.subjects.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</div>
+      <p style="margin:6px 0;font-size:14px;line-height:1.5">${esc(o.blurb)}</p>
+      <dl class="facts">
+        <dt>Deadline</dt><dd>${esc(o.deadlineText)}</dd>
+        <dt>Dates</dt><dd>${esc(o.dates)}</dd>
+        <dt>Who</dt><dd>${esc(o.eligibility)}</dd>
+        <dt>Cost</dt><dd>${esc(o.costText)}</dd>
+      </dl>
+      <a href="${esc(safe(o.url))}" target="_blank" rel="noopener">Official page ↗</a>
+    </article>`;
+  }).join("");
+}
+
+["oq", "os", "og", "oc", "ox"].forEach((id) => {
+  on(id, "input", renderOpps);
+  on(id, "change", renderOpps);
+});
+
+renderOpps();

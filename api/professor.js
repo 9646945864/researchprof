@@ -3,7 +3,7 @@ export const config = { maxDuration: 30 };
 async function oa(path, params = {}) {
   const url = new URL("https://api.openalex.org" + path);
   Object.entries({ ...params, api_key: process.env.OPENALEX_API_KEY })
-    .forEach(([k, v]) => url.searchParams.set(k, v));
+    .forEach(([k, v]) => { if (v !== undefined && v !== "") url.searchParams.set(k, v); });
   const r = await fetch(url);
   if (!r.ok) throw new Error(`OpenAlex ${r.status}`);
   return r.json();
