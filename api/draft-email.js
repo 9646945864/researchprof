@@ -1,45 +1,16 @@
+import { chat } from "./_nvidia.js";
+
 export const config = { maxDuration: 30 };
 
-const MODEL = "google/gemma-3-12b-it";
-const MODEL_TIMEOUT_MS = 7000;
+const MODEL_TIMEOUT_MS = 8000;
 const ABSTRACT_TIMEOUT_MS = 2000;
 
 async function ask(prompt, key) {
-  const c = new AbortController();
-  const t = setTimeout(() => c.abort(), MODEL_TIMEOUT_MS);
-  const started = Date.now();
-
-  try {
-    const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.4,
-        max_tokens: 350
-      }),
-      signal: c.signal
-    });
-
-    const raw = await r.text();
-    let d = null;
-    try { d = JSON.parse(raw); } catch {}
-
-    const text = d?.choices?.[0]?.message?.content?.trim() || null;
-
-    return {
-      text,
-      info: { model: MODEL, status: r.status, ms: Date.now() - started, detail: text ? "" : raw.slice(0, 200) }
-    };
-  } catch (err) {
-    return {
-      text: null,
-      info: { model: MODEL, status: err.name === "AbortError" ? "timeout" : "error", ms: Date.now() - started, detail: String(err.message || err).slice(0, 100) }
-    };
-  } finally {
-    clearTimeout(t);
-  }
+  const r = await chat(prompt, key, { temperature: 0.4, maxTokens: 350, timeoutMs: MODEL_TIMEOUT_MS, budgetMs: 20000 });
+  return {
+    text: r.text,
+    info: { model: r.model || "none", status: r.ok ? 200 : r.status, ms: r.ms, detail: r.ok ? "" : r.errors.join(" | ").slice(0, 600) }
+  };
 }
 
 async function getAbstract(workId) {

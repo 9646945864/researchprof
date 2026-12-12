@@ -1,3 +1,4 @@
+import { chat } from "./_nvidia.js";
 export const config = { maxDuration: 30 };
 
 async function oa(path, params = {}) {
@@ -17,22 +18,8 @@ function abstractOf(idx) {
 }
 
 async function summarize(prompt, key) {
-  for (const model of ["google/gemma-3-12b-it", "google/gemma-3-4b-it"]) {
-    const c = new AbortController();
-    const t = setTimeout(() => c.abort(), 12000);
-    try {
-      const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.2, max_tokens: 250 }),
-        signal: c.signal
-      });
-      const d = await r.json().catch(() => null);
-      const text = r.ok ? d?.choices?.[0]?.message?.content?.trim() : null;
-      if (text) return text;
-    } catch {} finally { clearTimeout(t); }
-  }
-  return "";
+  const r = await chat(prompt, key, { temperature: 0.2, maxTokens: 250, timeoutMs: 10000, budgetMs: 20000 });
+  return r.text || "";
 }
 
 export default async function handler(req, res) {
