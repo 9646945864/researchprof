@@ -17,7 +17,7 @@ function abstractOf(idx) {
 }
 
 async function summarize(prompt, key) {
-  for (const model of ["meta/llama-3.2-11b-vision-instruct", "meta/llama-3.2-90b-vision-instruct"]) {
+  for (const model of ["google/gemma-3-12b-it", "google/gemma-3-4b-it"]) {
     const c = new AbortController();
     const t = setTimeout(() => c.abort(), 12000);
     try {

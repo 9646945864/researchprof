@@ -1,6 +1,6 @@
 export const config = { maxDuration: 30 };
 
-const MODEL = "meta/llama-3.2-11b-vision-instruct";
+const MODEL = "google/gemma-3-12b-it";
 const MODEL_TIMEOUT_MS = 7000;
 const ABSTRACT_TIMEOUT_MS = 2000;
 

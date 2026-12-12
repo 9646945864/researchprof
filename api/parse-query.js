@@ -2,7 +2,7 @@ export const config = { maxDuration: 30 };
 
 const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 
-const MODELS = ["meta/llama-3.2-11b-vision-instruct"];
+const MODELS = ["google/gemma-3-12b-it", "google/gemma-3-4b-it"];
 
 const RETRYABLE = [429, 500, 502, 503, 504];
 const REQUEST_TIMEOUT_MS = 8500;
