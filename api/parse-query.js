@@ -1,72 +1,15 @@
 export const config = { maxDuration: 30 };
 
-const ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
-
-const MODELS = ["google/gemma-3-12b-it", "google/gemma-3-4b-it"];
+import { chat } from "./_nvidia.js";
 
 const RETRYABLE = [429, 500, 502, 503, 504];
-const REQUEST_TIMEOUT_MS = 8500;
-const TOTAL_BUDGET_MS = 9000;
 
-async function callNvidia(model, prompt, apiKey) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0,
-        max_tokens: 400
-      }),
-      signal: controller.signal
-    });
-
-    const raw = await response.text();
-    let data = null;
-
-    try {
-      data = JSON.parse(raw);
-    } catch {
-      data = null;
-    }
-
-    return { ok: response.ok, status: response.status, data, raw: raw.slice(0, 300), model };
-  } catch (err) {
-    return {
-      ok: false,
-      status: err.name === "AbortError" ? 504 : 503,
-      data: null,
-      raw: String(err.message || err).slice(0, 200),
-      model
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
+// Same result shape the handler below already reads.
 async function generate(prompt, apiKey) {
-  const startedAt = Date.now();
-  let last = { ok: false, status: 503, data: null, raw: "", model: MODELS[0] };
-
-  for (const model of MODELS) {
-    if (Date.now() - startedAt > TOTAL_BUDGET_MS) break;
-
-    const result = await callNvidia(model, prompt, apiKey);
-
-    if (result.ok) return result;
-
-    last = result;
-    console.error(`NVIDIA ${model} failed:`, result.status, result.raw);
-  }
-
-  return last;
+  const r = await chat(prompt, apiKey, { temperature: 0, maxTokens: 400, timeoutMs: 8000, budgetMs: 20000 });
+  return r.ok
+    ? { ok: true, status: 200, model: r.model, raw: "", data: { choices: [{ message: { content: r.text } }] } }
+    : { ok: false, status: r.status, model: "all models", raw: r.errors.join(" | "), data: null };
 }
 
 function extractJSON(text) {
@@ -147,13 +90,13 @@ export default async function handler(req, res) {
         return res.status(503).json({
           error: "The AI is busy right now. Please try again shortly.",
           retryable: true,
-          debug: `${result.model}: ${result.status} ${result.raw}`.slice(0, 250)
+          debug: `${result.model}: ${result.status} ${result.raw}`.slice(0, 900)
         });
       }
 
       return res.status(502).json({
         error: "The AI request failed.",
-        debug: `${result.model}: ${result.status} ${result.raw}`.slice(0, 250)
+        debug: `${result.model}: ${result.status} ${result.raw}`.slice(0, 900)
       });
     }
 
